@@ -136,6 +136,49 @@ single biggest risk in the project.
 - Memory: applet now recycles every 2 h; spool reads capped per poll
 - Never stats a path inside an unmounted volume
 
+## Permissions: known defects (found December 2026)
+
+The Mac mini reported "accessibility access isn't working". The build on that
+Mac was continued in Codex (`~/Documents/Codex/2026-09-07/dash/outputs/`) and
+has never been pushed here, so none of this has been checked against it. These
+are defects in the installer on this branch, and they live in how macOS works
+rather than in anything specific to this code.
+
+1. **Every install revokes the permissions, silently.** `scripts/install.sh`
+   deletes the observer app, recompiles it with `osacompile` and ad-hoc signs
+   it -- on each install and each unattended self-update. Ad-hoc code has no
+   stable designated requirement, so macOS cannot tell the new copy is the
+   same app (Apple DTS, developer.apple.com/forums/thread/795739). The entry
+   stays in System Settings > Accessibility with its switch on and is ignored.
+   Recovery is remove with "-" and re-add; toggling does nothing.
+   **Fix:** sign with a stable identity. Developer ID plus notarization is the
+   real answer for a studio rollout -- build and sign once at release, ship
+   the signed app in the bundle, stop compiling on each Mac. A per-Mac
+   self-signed code-signing certificate is the free alternative. Until then
+   the self-updater must not be turned on fleet-wide: each update would switch
+   tracking off on every Mac with no warning.
+2. **A second permission was never mentioned.** The applet talks to System
+   Events, which needs Automation consent as well as Accessibility. Denied or
+   never answered, the observer cannot even name the frontmost app. The
+   installer's closing instructions now cover it.
+3. **The observer hides which permission failed.** `sample()` in
+   `observer-script/MBDTimeTracker.js` catches and discards every error. The
+   two cases are still separable from the spool: `"app":"unknown"` on every
+   sample means Automation; a real app name with `title` and `documentPath`
+   null means Accessibility. The Tracking view only says "missing".
+   **Fix:** record the error number once per state change and have the
+   Tracking view name the permission and the exact app to re-add.
+4. **Do not run it from Documents, Desktop or Downloads.** A launchd-started
+   program is refused access there ("Operation not permitted") until that
+   exact program is allowed. The installer copies to
+   `~/Library/Application Support` for this reason; a build run straight from
+   a Codex output folder under Documents would hit it.
+
+`scripts/permissions-check.sh` tells these apart on a real Mac. It is
+read-only, prints no window titles, paths or URLs, and discovers what is
+installed instead of assuming this layout. It has been run against simulated
+installs with stubbed macOS tools, never on a Mac.
+
 ## Open, needs a decision
 
 1. **The shared folder path.** Updates and fleet health both need one location

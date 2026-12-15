@@ -218,8 +218,14 @@ use_script_observer() {
   fi
 
   xattr -dr com.apple.quarantine "$bundle" 2>/dev/null || true
-  # An ad-hoc signature keeps the identity stable, so the Accessibility grant
-  # survives an update instead of quietly lapsing. Best effort.
+  # An ad-hoc signature does NOT give the app a stable identity. macOS ties a
+  # privacy grant to the code's designated requirement, and for ad-hoc code
+  # that is the hash of this exact build -- so every rebuild here is a new app
+  # as far as Accessibility and Automation are concerned. The old entry stays
+  # in System Settings with its switch on and is simply ignored. Until this is
+  # signed with a real identity (see HANDOVER.md, "Permissions"), the person
+  # has to remove and re-add the app after each install; the closing
+  # instructions say so.
   codesign --force --deep --sign - "$bundle" >/dev/null 2>&1 || true
 
   OBSERVER="$bundle/Contents/MacOS/applet"
@@ -398,20 +404,38 @@ say "Done"
 cat <<NEXT
   The tracker starts at login and runs in the background.
 
-  One manual step remains: macOS will not let the observer read window titles
-  or open file paths until you grant Accessibility permission.
+  Two permissions remain, and they have to be done again after EVERY install
+  or update -- macOS treats each rebuilt copy as a new app and silently
+  ignores the old switch, even though it still shows as on.
 
-    System Settings > Privacy & Security > Accessibility
+  1. Accessibility (window titles and file paths)
 
-  Add this app with the "+" button:
-    $OBSERVER_APP
+       System Settings > Privacy & Security > Accessibility
 
-  It appears in the list as "$OBSERVER_NAME".
+     If "$OBSERVER_NAME" is already listed, select it and remove it with the
+     "-" button first. Switching it off and on is not enough.
 
-  If the list will not accept it, press Cmd-Shift-G in the file picker and
-  paste that path. Then restart the agent:
+     Then add this app with the "+" button:
+       $OBSERVER_APP
 
-    launchctl kickstart -k gui/$UID/$OBSERVER_LABEL
+     If the list will not accept it, press Cmd-Shift-G in the file picker and
+     paste that path.
+
+  2. Restart the observer:
+
+       launchctl kickstart -k gui/$UID/$OBSERVER_LABEL
+
+  3. Automation (which app is in front)
+
+     macOS asks whether "$OBSERVER_NAME" may control "System Events". Click
+     Allow. If you never see the question, switch it on by hand:
+
+       System Settings > Privacy & Security > Automation > $OBSERVER_NAME
+
+     Without this one nothing is read at all, even with Accessibility on.
+
+  To check both at any time:
+    bash "$APP_DIR/scripts/permissions-check.sh"
 
   Everyday commands:
     open http://127.0.0.1:7878/            review and approve the day
